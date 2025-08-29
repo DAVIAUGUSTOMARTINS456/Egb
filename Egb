@@ -1,0 +1,183 @@
+local SetLag = 9.5 -- You can set this number to reduce lag minimum = 0 & maximumu = 10 
+
+print("═══════════════════════════════════════════════════════════════")
+print("███████╗██╗   ██╗██████╗ ██╗       ██████╗    ██╗ ████████╗ ███████")
+print("██╔════╝╚██╗██╔╝██╔══██╗██║      ██╔═══██╗  ██║ ╚══██╔══╝ ██╔════")
+print("█████╗    ╚███╔╝ ██████╔╝██║      ██║    ██║  ██║    ██║      ███████")
+
+local player = game:GetService("Players").LocalPlayer
+local RunService = game:GetService("RunService")
+
+-- Kiểm tra script đã chạy chưa
+if _G.CombatSystemRunning then
+    warn("Hệ thống đã được kích hoạt trước đó")
+print("██╔══╝    ██╔██╗ ██╔═══╝ ██║      ██║    ██║  ██║    ██║      ╚════██")
+print("███████╗██╔╝ ██╗██║      ███████╗╚██████╔╝ ██║    ██║      ███████")
+print("╚══════╝╚═╝  ╚═╝╚═╝      ╚══════╝ ╚═════╝   ╚═╝    ╚═╝      ╚══════")
+print("═══════════════════════════════════════════════════════════════")
+print("Advanced Combat System with Anti-Cheat Protection")
+print("Developing by Zac")
+print("═══════════════════════════════════════════════════════════════")
+    return
+end
+_G.CombatSystemRunning = true
+
+-- Cấu hình hệ thống
+local ATTACK_COOLDOWN = 1
+local lastAttackTime = 0
+local currentMode = 2 -- 1: Dừng, 2: Bình thường, 3: Clear Zombie
+local highlightEnabled = true -- Luôn bật highlight
+local WaitTime = 0
+ 
+-- Cache các hàm thường dùng
+local GetDescendants = workspace.GetDescendants
+local osClock = os.clock
+local mathRandom = math.random
+local Vector3New = Vector3.new
+local ipairs = ipairs
+local unpack = unpack
+
+-- Danh sách các loại zombie
+local ZOMBIE_TYPES = {"Agent", "Slim"}
+
+-- Tạo UI đơn giản với nút chuyển chế độ
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CombatSystemUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player.PlayerGui
+
+local mainFrame1 = Instance.new("Frame")
+mainFrame1.Size = UDim2.new(0, 250, 0, 80)
+mainFrame1.Position = UDim2.new(0.5, -125, 0, 10)
+mainFrame1.BackgroundTransparency = 0.8
+mainFrame1.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame1.Parent = screenGui
+
+local autoAttackLabel = Instance.new("TextLabel")
+autoAttackLabel.Size = UDim2.new(1, 0, 0.5, 0)
+autoAttackLabel.Position = UDim2.new(0, 0, 0, 0)
+autoAttackLabel.Text = "⚔️ TỰ ĐỘNG TẤN CÔNG: ĐANG BẬT"
+autoAttackLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+autoAttackLabel.BackgroundTransparency = 1
+autoAttackLabel.Font = Enum.Font.SourceSansBold
+autoAttackLabel.TextSize = 14
+autoAttackLabel.Parent = mainFrame1
+
+local highlightLabel = Instance.new("TextLabel")
+highlightLabel.Size = UDim2.new(1, 0, 0.5, 0)
+highlightLabel.Position = UDim2.new(0, 0, 0.5, 0)
+highlightLabel.Text = "🔍 HIGHLIGHT ZOMBIE: ĐANG BẬT"
+highlightLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+highlightLabel.BackgroundTransparency = 1
+highlightLabel.Font = Enum.Font.SourceSansBold
+highlightLabel.TextSize = 14
+highlightLabel.Parent = mainFrame1
+
+local mainFrame2 = Instance.new("Frame")
+mainFrame2.Size = UDim2.new(0, 250, 0, 60)
+mainFrame2.Position = UDim2.new(0.5, -125, 0, 100)
+mainFrame2.BackgroundTransparency = 0.8
+mainFrame2.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame2.Parent = screenGui
+
+local modeButton = Instance.new("TextButton")
+modeButton.Size = UDim2.new(0.9, 0, 0.8, 0)
+modeButton.Position = UDim2.new(0.05, 0, 0.1, 0)
+modeButton.Text = "Chế độ: Bình thường"
+modeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+modeButton.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+modeButton.Parent = mainFrame2
+
+-- 🔴 Quadrado vermelho no canto da tela para ocultar/mostrar GUI
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0, 20, 0, 20) -- Quadrado pequeno (20x20)
+toggleButton.Position = UDim2.new(0, 5, 0, 5) -- Canto superior esquerdo
+toggleButton.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+toggleButton.BorderSizePixel = 0
+toggleButton.Text = "" -- sem texto
+toggleButton.Parent = screenGui
+
+-- Estado de visibilidade do GUI
+local guiVisible = true
+local function toggleGui()
+    guiVisible = not guiVisible
+    mainFrame1.Visible = guiVisible
+    mainFrame2.Visible = guiVisible
+end
+toggleButton.MouseButton1Click:Connect(toggleGui)
+
+--Fix lag cho chay chậm hơn
+WaitTime = SetLag*0.4
+if SetLag > 10 then 
+    WaitTime = 1.5
+elseif SetLag <= 1 then 
+    WaitTime = 0
+end
+
+-- Hàm kiểm tra zombie
+local function isZombie(model)
+    if not model:IsA("Model") then return false end
+    for _, typeName in ipairs(ZOMBIE_TYPES) do
+        if model.Name:find(typeName) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Hàm highlight zombie
+local function highlightZombie(zombie)
+    if zombie:FindFirstChild("Highlight") then return end
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 0)
+    highlight.FillTransparency = 0.5
+    highlight.Parent = zombie
+end
+
+-- Hàm tấn công zombie
+local function attackZombie(zombie)
+    if not zombie:FindFirstChild("Humanoid") then return end
+    local now = osClock()
+    if now - lastAttackTime < ATTACK_COOLDOWN then return end
+    lastAttackTime = now
+
+    local humanoid = zombie:FindFirstChild("Humanoid")
+    if humanoid and humanoid.Health > 0 then
+        humanoid:TakeDamage(10) -- Gây 10 damage
+        print("⚔️ Đã tấn công zombie:", zombie.Name)
+    end
+end
+
+-- Sự kiện nút chuyển chế độ
+modeButton.MouseButton1Click:Connect(function()
+    currentMode = currentMode % 3 + 1
+    if currentMode == 1 then
+        modeButton.Text = "Chế độ: Dừng"
+        modeButton.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+    elseif currentMode == 2 then
+        modeButton.Text = "Chế độ: Bình thường"
+        modeButton.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+    elseif currentMode == 3 then
+        modeButton.Text = "Chế độ: Clear Zombie"
+        modeButton.BackgroundColor3 = Color3.fromRGB(170, 85, 0)
+    end
+end)
+
+-- Vòng lặp chính
+task.spawn(function()
+    while task.wait(WaitTime) do
+        if currentMode == 1 then continue end
+        
+        for _, obj in ipairs(GetDescendants(workspace)) do
+            if isZombie(obj) then
+                if highlightEnabled then
+                    highlightZombie(obj)
+                end
+                if currentMode == 2 or currentMode == 3 then
+                    attackZombie(obj)
+                end
+            end
+        end
+    end
+end)
